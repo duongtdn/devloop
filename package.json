@@ -1,0 +1,17 @@
+{
+  "name": "@duongtdn/devloop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A way of working for building software with AI agents, in which your understanding of the work keeps pace with the work.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duongtdn/devloop.git"
+  },
+  "bin": {
+    "devloop": "cli/devloop.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
