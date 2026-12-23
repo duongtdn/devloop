@@ -1,11 +1,9 @@
 // `devloop init`: sets up devloop in a project that has none of its files.
 // Why it works this way: docs/cli.md.
-import {
-  accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
-  rmdirSync, symlinkSync, unlinkSync, writeFileSync,
-} from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lookAt, parentsOf, writeAll } from './write.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const source = (path) => readFileSync(join(REPO, path));
@@ -57,7 +55,7 @@ export async function init({ cwd, yes = false, ask = null, print }) {
     }
   }
 
-  const failure = create(root, items);
+  const failure = writeAll(root, items);
   if (failure) {
     print(describeFailure(failure));
     return NOT_SET_UP;
@@ -149,12 +147,6 @@ function describePlan(root, parts) {
   return [`\ndevloop ${version} will be set up in ${root}\n`, ...lines].join('\n');
 }
 
-/** The folders above `path` inside the project, the outermost first. */
-function parentsOf(path) {
-  const parent = dirname(path);
-  return parent === '.' ? [] : [...parentsOf(parent), parent];
-}
-
 function describeFailure({ path, reason, remaining }) {
   const outcome = remaining.length === 0
     ? ['All that init had created is removed again.']
@@ -209,9 +201,6 @@ function nearestFolder(root, path) {
   return { folder };
 }
 
-/** What is at `path` itself, a link not followed; undefined when there is nothing. */
-const lookAt = (root, path) => lstatSync(join(root, path), { throwIfNoEntry: false });
-
 function allows(root, path, mode) {
   try {
     accessSync(join(root, path), mode);
@@ -219,69 +208,4 @@ function allows(root, path, mode) {
   } catch {
     return false;
   }
-}
-
-// --- Writing ----------------------------------------------------------------------------
-
-/**
- * Creates the items, or nothing: after a failure, all that it created is removed again.
- * Returns null, or what failed and what could not be removed.
- */
-function create(root, items) {
-  const created = [];
-  let current;
-  try {
-    for (const item of linksFirst(items)) {
-      current = item.path;
-      for (const parent of parentsOf(item.path)) {
-        if (!lookAt(root, parent)?.isDirectory()) createItem(root, { type: 'folder', path: parent }, created);
-      }
-      createItem(root, item, created);
-    }
-    return null;
-  } catch (error) {
-    return { path: current, reason: error.message, remaining: remove(root, created) };
-  }
-}
-
-/** Only trying tells whether the file system supports links, so that is tried first. */
-const linksFirst = (items) => [
-  ...items.filter((item) => item.type === 'link'),
-  ...items.filter((item) => item.type !== 'link'),
-];
-
-/** Creates one item and adds it to `created`. It fails when something is there already. */
-function createItem(root, item, created) {
-  const path = join(root, item.path);
-  if (item.type === 'link') {
-    symlinkSync(item.to, path);
-    created.push(item);
-  } else if (item.type === 'folder') {
-    mkdirSync(path);
-    created.push(item);
-  } else {
-    const opened = openSync(path, 'wx');
-    // Before its content is written: that can fail too, and leaves a file.
-    created.push(item);
-    try {
-      writeFileSync(opened, item.content);
-    } finally {
-      closeSync(opened);
-    }
-  }
-}
-
-/** Removes what was created, the last first, and returns the paths it could not remove. */
-function remove(root, created) {
-  const remaining = [];
-  for (const { type, path } of created.toReversed()) {
-    try {
-      // A folder is removed only if it is empty: someone may have put a file in it since.
-      if (type === 'folder') rmdirSync(join(root, path));
-      else unlinkSync(join(root, path));
-    } catch {
-      remaining.push(path);
-    }
-  }
-  return remaining;
 }

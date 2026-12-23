@@ -1,7 +1,7 @@
 # Why `init` works this way
 
 The command: [devloop.mjs](../cli/devloop.mjs) talks to the terminal, [init.mjs](../cli/init.mjs)
-does the work.
+plans and checks, [write.mjs](../cli/write.mjs) writes and cleans up.
 
 ```
 find the folder ─► plan ─► look for problems ─► show, ask ─► write ─► what is left
