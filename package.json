@@ -1,7 +1,6 @@
 {
   "name": "@duongtdn/devloop",
   "version": "0.1.0",
-  "private": true,
   "description": "A way of working for building software with AI agents, in which your understanding of the work keeps pace with the work.",
   "license": "MIT",
   "repository": {
@@ -11,9 +10,17 @@
   "bin": {
     "devloop": "cli/devloop.mjs"
   },
+  "files": [
+    "cli",
+    "package"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
-    "sync": "node scripts/sync.mjs"
+    "sync": "node scripts/sync.mjs",
+    "prepublishOnly": "node scripts/before-publish.mjs"
   },
   "engines": {
     "node": ">=22"
