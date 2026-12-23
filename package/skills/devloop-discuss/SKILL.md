@@ -17,16 +17,19 @@ the discussion ends, go back to the step that called it.
 
 - `.agents/process.md`, for where the records live.
 - The notes, decisions and docs the topic rests on. To resume, take the newest
-  meeting note and follow its "Resume here".
+  meeting note and follow its "Resume here", or read the issue that is being planned.
 
 If a record you need is missing or contradicts another, say so before going on.
 
 ## Steps
 
-1. **List the questions.** Put first the ones others depend on. Open a meeting
-   note from [the template](assets/meeting-note.md), or go on with the current one.
+1. **List the questions.** Put first the ones others depend on.
 
-   ■ STOP: the user agrees on the list and its order.
+   ■ STOP: the user agrees on the list and its order. Write no file before that.
+
+   Then open the note that the decisions go into: a meeting note from
+   [the template](assets/meeting-note.md), or the current one. While you plan an issue
+   that exists already, the issue is the note, and no meeting note is opened.
 
 2. **Take one question at a time.** Choose its weight by what a wrong choice
    costs to undo. When unsure, use the full form. The user can always ask for it.
@@ -47,7 +50,7 @@ If a record you need is missing or contradicts another, say so before going on.
 
    ■ STOP: the user decides. Do not start the next question in the same message.
 
-3. **Record it at once** in the meeting note: the decision, its reason, what was
+3. **Record it at once** in the note: the decision, its reason, what was
    rejected. Then, if it applies:
    - a design decision that is costly to change → `devloop-write-adr`;
    - a business or process decision → a decision record, where the project keeps
@@ -57,7 +60,8 @@ If a record you need is missing or contradicts another, say so before going on.
    not interrupt the current one unless the current one depends on it.
 
 4. **Close.** Give the user what was decided, what is open and what is parked.
-   Update "Resume here" so that a fresh session can go on from the note alone.
+   Leave the note so that a fresh session can go on from it alone; in a meeting note,
+   update "Resume here".
 
 ## Done when
 

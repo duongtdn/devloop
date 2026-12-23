@@ -31,3 +31,18 @@ The skill: [SKILL.md](../../package/skills/devloop-discuss/SKILL.md).
 - **Rejected:** writing the note at the end. By then the reasons are blurred, and a session that
   breaks off leaves nothing.
 - **How sure:** judgment.
+
+## The issue is the note while it is being planned
+
+- **Why:** the plan of an issue must stand in the issue alone. A meeting note beside it would hold the
+  same decisions a second time, and the two would drift apart. Any note is opened only after the user
+  agreed on the list, so that no file appears before anyone agreed to anything.
+- **What it rests on:** three issues of this repository were planned like that, and the first two were
+  built from the issue alone. In one trial session, the skill as it was before tried to write a note
+  about a pause button, in a project with one README, before the user had answered.
+- **Rejected:** no note at all unless asked for: a session that breaks off would lose the decisions. The
+  same rule for a milestone: it is not on GitHub until the user has agreed to it, so there is no other
+  place to write yet.
+  With the skill as it is now, one session wrote its note only after the user agreed, and one that
+  planned an issue made no note and wrote to the issue; see [the results](../../trials/results.md).
+- **How sure:** tried, but little.

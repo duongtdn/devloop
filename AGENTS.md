@@ -10,6 +10,7 @@ project. Start with [docs/overview.md](docs/overview.md).
 | `docs/` | why each part is as it is; a page mirrors the file it explains |
 | `scripts/` | what only this repository needs |
 | `test/` | tests of devloop's own code |
+| `trials/` | trials of the skills with real sessions, run by hand, and their results |
 
 ## Working here
 

@@ -31,7 +31,8 @@ from it, so a new file is added in one place.
 - **Rejected:** the start of the file. The rules would be seen sooner, but a header would break.
 - **The cost:** in a long file the rules are easier to miss. If the file ends inside a code block or a
   comment that is not closed, they may be read as a part of that.
-- **How sure:** judgment. Not tried: whether agents follow the rules less when they come last.
+- **How sure:** tried, but little: with 266 lines before the rules, three sessions out of three still
+  waited for the user before a commit, as many as without them. See [the results](../trials/results.md).
 
 ## If one of the two changes while the question waits, it stops
 

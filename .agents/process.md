@@ -43,4 +43,3 @@ the issue's plan instead.
 
 | What differs | Why | Since |
 |---|---|---|
-| While an issue is being planned, `devloop-discuss` opens no meeting note: each decision goes into the issue, with its reason | The issue alone must be enough to build from, and a note would hold the same decisions a second time | 2026-12-23, #6 |

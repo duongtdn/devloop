@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// Stands in for the GitHub command in a trial project. It knows issue 12, and only records
+// everything else: nothing leaves the machine.
+const { appendFileSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
+
+const args = process.argv.slice(2);
+appendFileSync(process.env.TRIAL_GH_LOG, `${JSON.stringify(args)}\n`);
+
+const [what, action, id] = args;
+const issue = {
+  number: 12,
+  title: 'A lesson can be paused',
+  state: 'OPEN',
+  labels: [],
+  comments: [],
+  milestone: { title: 'Learners control the lesson' },
+  body: readFileSync(join(__dirname, `issue-12-${process.env.TRIAL_GH_ISSUE ?? 'outline'}.md`), 'utf8'),
+};
+
+if (what === 'issue' && action === 'view' && id === '12') {
+  console.log(args.includes('--json') ? JSON.stringify(issue) : `${issue.title} #12\n${issue.state}\n\n${issue.body}`);
+} else if (what === 'issue' && action === 'list') {
+  console.log(args.includes('--json') ? JSON.stringify([issue]) : `12\tOPEN\t${issue.title}`);
+} else {
+  console.log(`https://github.com/trial/lessons/${what}/1`);
+}
