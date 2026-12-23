@@ -2,7 +2,7 @@
 // must be declared. See the messages' fixed parts and exit codes just below.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -55,9 +55,9 @@ function makeRepo(t, { process: processText = processFile(TESTS_DEFAULT) } = {})
       git('commit', '-q', '-m', subject, ...(trailers.length ? ['-m', trailers.join('\n')] : []));
       return git('rev-parse', '--short', 'HEAD');
     },
-    /** Runs the guard, in `folder` of the repository. */
-    guard(base = 'main', folder = '.') {
-      const r = spawnSync(process.execPath, [GUARD, '--base', base], { cwd: join(dir, folder), env, encoding: 'utf8' });
+    /** Runs the guard, in `folder` of the repository; `path` is how it is started. */
+    guard(base = 'main', folder = '.', path = GUARD) {
+      const r = spawnSync(process.execPath, [path, '--base', base], { cwd: join(dir, folder), env, encoding: 'utf8' });
       return { status: r.status, output: r.stdout + r.stderr };
     },
   };
@@ -275,6 +275,27 @@ describe('an undeclared change to a test after the test commit is blocked', { co
     assert.ok(output.includes(blockedLine(second, 'src/play.test.js')), output);
     assert.ok(output.includes('Devloop-Go-Back:'), output);
   });
+});
+
+describe('it checks the same when it is started through a link', { concurrency: true }, () => {
+  const starts = [
+    ['to its file', GUARD, 'guard.mjs'],
+    ['to the folder it is in', dirname(GUARD), 'folder/guard.mjs'],
+  ];
+  for (const [what, target, path] of starts) {
+    test(`a link ${what}`, (t) => {
+      const repo = makeRepo(t);
+      const links = mkdtempSync(join(tmpdir(), 'devloop-guard-links-'));
+      t.after(() => rmSync(links, { recursive: true, force: true }));
+      symlinkSync(target, join(links, path.split('/')[0]));
+      commitRed(repo);
+      repo.write('src/play.test.js', 'loosened\n');
+      const commit = repo.commit('feat: pause');
+      const { status, output } = repo.guard('main', '.', join(links, path));
+      assert.equal(status, BLOCKED);
+      assert.ok(output.includes(blockedLine(commit, 'src/play.test.js')), output);
+    });
+  }
 });
 
 describe('what cannot be checked never passes', { concurrency: true }, () => {
