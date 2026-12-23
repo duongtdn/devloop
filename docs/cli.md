@@ -103,6 +103,27 @@ from it, so a new file is added in one place.
 - **The cost:** a change to a skill shows twice in a pull request.
 - **How sure:** judgment. When `init` can update, that replaces `sync`.
 
+## A version is published by hand, after a check
+
+The steps, on `main` with everything merged:
+
+1. Raise `version` in `package.json` in a pull request of its own, with `npm run sync`. (0.1.0 needed none.)
+2. `npm publish --dry-run`, and read which files go in.
+3. `npm login`, then `npm publish`. A person does this, not an agent.
+4. Try it from npm in an empty project, then tag the commit: `git tag v<version>`, and push the tag.
+
+- **Why:** a version number can be used only once, even after the version was removed. So
+  [before-publish.mjs](../scripts/before-publish.mjs) runs by itself and stops `npm publish` unless the
+  folder is what `main` is on GitHub, and the tests pass. One of them runs `init` from the packed
+  version. `files` in `package.json` names what goes in, so a new folder is not published by accident.
+- **Rejected:** a list to go through by hand, since a line is easily missed; publishing from GitHub
+  Actions on a tag, since whatever holds a person's access to GitHub, an agent included, could then
+  publish.
+- **The cost:** npm has no proof of which commit a version came from. The tag says it, on our word.
+- **The limit:** `--ignore-scripts` goes around the check. It is there for mistakes.
+- **How sure:** each stop is tried by a test. When versions come out regularly, Actions could hand
+  them in and a person approve each on npm.
+
 ## `CLAUDE.md` holds the line `@AGENTS.md`
 
 - **Why:** by [its documentation](https://code.claude.com/docs/en/memory), Claude Code reads
