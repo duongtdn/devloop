@@ -124,6 +124,8 @@ const SKILLS = [
 
 // --- What is set up ---------------------------------------------------------------------
 
+const VERSION = JSON.parse(source('package.json')).version;
+
 describe('a new project is set up', { concurrency: true }, () => {
   test('1. an empty repository gets every file, with the content of its source', (t) => {
     const dir = makeRepo(t);
@@ -137,7 +139,7 @@ describe('a new project is set up', { concurrency: true }, () => {
       '.agents': 'folder',
       '.agents/devloop': 'folder',
       '.agents/devloop/guard.mjs': source('package/guard/guard.mjs'),
-      '.agents/devloop/version': `${JSON.parse(source('package.json')).version}\n`,
+      '.agents/devloop/version': `${VERSION}\n`,
       '.agents/process.md': source('package/process.template.md'),
       '.agents/skills': 'folder',
       ...Object.fromEntries(skillsInPackage),
@@ -482,7 +484,7 @@ describe('where devloop is installed already, nothing changes', { concurrency: t
       const before = contents(dir);
       const { status, output } = devloop(dir, 'init', '--yes');
       assert.equal(status, SET_UP, output);
-      assert.ok(output.includes('0.1.0'), `no version in: ${output}`);
+      assert.ok(output.includes(VERSION), `no version in: ${output}`);
       assert.deepEqual(missingIn(output), []);
       assert.deepEqual(contents(dir), before);
     });
@@ -515,7 +517,7 @@ describe('where devloop is installed already, nothing changes', { concurrency: t
     const before = contents(dir);
     const { status, output } = devloop(dir, 'init', '--yes');
     assert.ok(output.includes('0.0.9'), `no 0.0.9 in: ${output}`);
-    assert.ok(output.includes('0.1.0'), `no 0.1.0 in: ${output}`);
+    assert.ok(output.includes(VERSION), `no ${VERSION} in: ${output}`);
     assert.deepEqual(missingIn(output), []);
     assert.deepEqual(contents(dir), before);
     assert.equal(status, SET_UP);
