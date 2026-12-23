@@ -1,26 +1,69 @@
 # Why `init` works this way
 
-The command: [devloop.mjs](../cli/devloop.mjs) talks to the terminal, [init.mjs](../cli/init.mjs)
-does the work.
+The command, [devloop.mjs](../cli/devloop.mjs), talks to the terminal. [init.mjs](../cli/init.mjs) tells
+the story: it checks, asks and reports. [plan.mjs](../cli/plan.mjs) knows what devloop puts in a
+project, [ignored.mjs](../cli/ignored.mjs) asks git what it would leave out, and
+[write.mjs](../cli/write.mjs) writes and undoes.
 
 ```
-find the folder ─► plan ─► look for problems ─► show, ask ─► write ─► what is left
-                                 │                  │          │
-                           found: stop          no: stop   error: clean up
+find the folder ─► installed? ─► plan ─► look for problems ─► show, ask ─► write ─► what is left
+                       │                       │                  │          │
+               say so, name what         found: stop          no: stop   error: undo
+               is missing: stop
 ```
 
-One list says what devloop puts in a project. What is shown, checked, written and cleaned up all
-come from it, so a new file is added in one place.
+One list says what devloop puts in a project. What is shown, checked, written and undone all come
+from it, so a new file is added in one place.
 
-## It stops when anything it would create exists
+## It never writes over a file
 
 - **Why:** one rule that is easy to check, and no moment when the command can destroy a file. It
   looks before it asks, and reports every problem at once. A file that appears while the question
   waits is safe too: each file is created only if nothing is there.
-- **Rejected:** inserting the block into an `AGENTS.md` that exists. That is useful, and is
-  [its own issue](https://github.com/duongtdn/devloop/issues/4).
-- **How sure:** the tests show that nothing is overwritten. That stopping is acceptable for now is
-  judgment.
+- **Rejected:** asking what to do with each file. It is a long talk before the user knows devloop.
+- **How sure:** the tests show that nothing is overwritten. That stopping is acceptable is judgment.
+
+## In your `AGENTS.md` and `CLAUDE.md`, it adds its part at the end
+
+- **Why:** the file is yours, so your part comes first, and its title and any `---` header stay as
+  they are. A `CLAUDE.md` that imports `AGENTS.md` already, or is a link to it, is left as it is.
+  Through any other link it does not write: that could change a file outside the project.
+- **Rejected:** the start of the file. The rules would be seen sooner, but a header would break.
+- **The cost:** in a long file the rules are easier to miss. If the file ends inside a code block or a
+  comment that is not closed, they may be read as a part of that.
+- **How sure:** judgment. Not tried: whether agents follow the rules less when they come last.
+
+## If one of the two changes while the question waits, it stops
+
+- **Why:** it does only what you agreed to. The plan may no longer be true, for example when someone
+  has just added the import.
+- **How your text is kept:** it only adds to the end and never writes your text again, so the text
+  survives even if the process is killed. Both files come late, just before the version. After a
+  failure it cuts off exactly what it added, unless someone changed the file since; then it names it.
+- **Rejected:** adding to the newest text.
+- **The cost:** you run it again.
+- **How sure:** tried by the tests, and by hand for a file that is edited right after it was written.
+
+## Installed means that the version is there
+
+- **Why:** `.agents/devloop/version` is written last, so it is there only when an installation ran to
+  its end. A second run changes nothing. It names what is missing, as in a clone of a project that
+  ignores `.claude/`. When another version is installed it compares nothing, since that one may have
+  other parts.
+- **Rejected:** looking at the version alone, which would say that all is well in that clone; creating
+  the missing parts again, which could bring back what someone removed on purpose.
+- **The cost:** you get the missing parts back yourself.
+- **How sure:** judgment.
+
+## It says what git ignores, and goes on
+
+- **Why:** many projects ignore `.claude/`. Everything then works for the one who ran `init`, and those
+  who clone the project have no skills. The plan names the files and the line that hides them, and at
+  the end it gives the command that commits them all the same.
+- **Rejected:** editing `.gitignore`, which may hide things on purpose; stopping, which blocks someone
+  who wants devloop only for themselves.
+- **The cost:** a skill that a later version adds must be added with `git add -f` again.
+- **How sure:** the command is tried by a test, with a clone. That people act on the note is judgment.
 
 ## It sets up at the root of the repository, or where you are when there is none
 
@@ -39,11 +82,11 @@ come from it, so a new file is added in one place.
   can be undone.
 - **How sure:** judgment.
 
-## It cleans up after a failure
+## It undoes its work after a failure
 
 - **Why:** what is left of half an installation would make the next run stop, until the user removed
-  it by hand. It is safe because everything it wrote is its own: nothing was there before. A folder
-  is removed only if it is empty.
+  it by hand. It is safe because it removes only what it created, and a folder only if it is
+  empty.
 - **Rejected:** only listing what was written. It does that for what it cannot remove.
 - **The limit:** a process that is killed while writing leaves files. The next run names them.
 - **How sure:** tried. The first test of this let a cleanup through that deleted the user's own

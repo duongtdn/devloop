@@ -1,13 +1,13 @@
-// The contract of `devloop init`: it sets up a new project, shows everything before it writes,
-// and never touches a file that was there before.
+// The contract of `devloop init`: it sets up a project, shows everything before it writes, and
+// never loses what was there before.
 //
-// The numbers are the lines of the test plan in issue #3. Lines 14 and 15 take away the right
-// to write in a folder, which does not stop root: run the tests as an ordinary user.
+// The numbers are the lines of the test plans: 1 to 17 in issue #3, 18 to 33 in issue #4. Lines
+// 14, 15, 22 and 29 take away a right, which does not stop root: run them as an ordinary user.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync,
-  renameSync, rmSync, symlinkSync, writeFileSync,
+  renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -65,9 +65,11 @@ function link(dir, path, target) {
 }
 
 /** Runs the real command. It has no terminal; a "y" waits in its input all the same. */
-function devloop(dir, ...args) {
+const devloop = (dir, ...args) => devloopWith(ENV, dir, ...args);
+
+function devloopWith(env, dir, ...args) {
   const r = spawnSync(process.execPath, [COMMAND, ...args], {
-    cwd: dir, env: ENV, encoding: 'utf8', input: 'y\n', timeout: 20_000,
+    cwd: dir, env, encoding: 'utf8', input: 'y\n', timeout: 20_000,
   });
   return { status: r.status, output: r.stdout + r.stderr };
 }
@@ -288,8 +290,6 @@ describe('nothing is written unless the user says yes', { concurrency: true }, (
 
 describe('a problem stops it before anything is written', { concurrency: true }, () => {
   const existing = [
-    ['AGENTS.md', (d) => write(d, 'AGENTS.md', 'mine\n')],
-    ['CLAUDE.md', (d) => write(d, 'CLAUDE.md', 'mine\n')],
     ['.agents/skills/devloop-discuss', (d) => write(d, '.agents/skills/devloop-discuss/SKILL.md', 'mine\n')],
     ['.agents/devloop/guard.mjs', (d) => write(d, '.agents/devloop/guard.mjs', 'mine\n')],
     ['.agents/devloop/version', (d) => write(d, '.agents/devloop/version', 'mine\n')],
@@ -313,10 +313,10 @@ describe('a problem stops it before anything is written', { concurrency: true },
 
   test('12. two files that exist are both named', (t) => {
     const dir = makeRepo(t);
-    write(dir, 'AGENTS.md', 'mine\n');
+    write(dir, '.github/workflows/devloop.yml', 'mine\n');
     write(dir, '.agents/process.md', 'mine\n');
     const { output } = devloop(dir, 'init', '--yes');
-    assert.ok(output.includes('problem: AGENTS.md'), `not named in: ${output}`);
+    assert.ok(output.includes('problem: .github/workflows/devloop.yml'), `not named in: ${output}`);
     assert.ok(output.includes('problem: .agents/process.md'), `not named in: ${output}`);
   });
 
@@ -376,6 +376,252 @@ describe('a failure while writing leaves the project as it was', { concurrency: 
     assert.match(after, /^failed: .*AGENTS\.md/m);
     assert.deepEqual(contents(dir), { 'AGENTS.md': 'mine\n' });
     assert.equal(status, NOT_SET_UP);
+  });
+});
+
+// --- Files that the project has already ---------------------------------------------------
+
+const RULES = source('package/agents-block.md');
+const CLAUDE_LINES = '<!-- devloop:start -->\n@AGENTS.md\n<!-- devloop:end -->\n';
+
+describe('devloop is added to the AGENTS.md and CLAUDE.md of the project', { concurrency: true }, () => {
+  for (const [what, old, expected] of [
+    ['text', '# Shop\n\nOur rule.\n', `# Shop\n\nOur rule.\n\n${RULES}`],
+    ['text with no newline at the end', 'Our rule.', `Our rule.\n\n${RULES}`],
+    ['nothing in it', '', RULES],
+  ]) {
+    test(`18. an AGENTS.md with ${what} keeps it, and gets the rules at the end`, (t) => {
+      const dir = makeRepo(t);
+      write(dir, 'AGENTS.md', old);
+      const { status } = devloop(dir, 'init', '--yes');
+      assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), expected);
+      assert.equal(status, SET_UP);
+    });
+  }
+
+  test('19. a CLAUDE.md with text keeps it, and gets the import at the end', (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'CLAUDE.md', 'Our notes.\n');
+    const { status } = devloop(dir, 'init', '--yes');
+    assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), `Our notes.\n\n${CLAUDE_LINES}`);
+    assert.equal(status, SET_UP);
+  });
+
+  test('20. a CLAUDE.md that imports AGENTS.md already is left as it is', (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'CLAUDE.md', '# Shop\n\n@AGENTS.md\n');
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.equal(status, SET_UP, output);
+    assert.equal(contents(dir)['CLAUDE.md'], '# Shop\n\n@AGENTS.md\n');
+    assert.equal(contents(dir)['AGENTS.md'], RULES);
+  });
+
+  test('20. a CLAUDE.md that is a link to AGENTS.md is left as it is', (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'AGENTS.md', 'Our rule.\n');
+    link(dir, 'CLAUDE.md', 'AGENTS.md');
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.equal(status, SET_UP, output);
+    assert.equal(contents(dir)['CLAUDE.md'], 'link to AGENTS.md');
+    assert.equal(contents(dir)['AGENTS.md'], `Our rule.\n\n${RULES}`);
+  });
+
+  for (const path of ['AGENTS.md', 'CLAUDE.md']) {
+    test(`21. ${path} is a link to a file outside, which is not written to`, (t) => {
+      const dir = makeRepo(t);
+      const outside = makeFolder(t);
+      write(outside, 'shared.md', 'shared\n');
+      link(dir, path, join(outside, 'shared.md'));
+      const { status, output } = devloop(dir, 'init', '--yes');
+      assert.ok(output.includes(`problem: ${path}`), `not named in: ${output}`);
+      assert.deepEqual(contents(outside), { 'shared.md': 'shared\n' });
+      assert.deepEqual(contents(dir), { [path]: `link to ${outside}/shared.md` });
+      assert.equal(status, NOT_SET_UP);
+    });
+  }
+
+  for (const [what, create] of [
+    ['is a folder', (d) => mkdirSync(join(d, 'AGENTS.md'))],
+    ['cannot be written', (d) => { write(d, 'AGENTS.md', 'mine\n'); chmodSync(join(d, 'AGENTS.md'), 0o444); }],
+    ['cannot be read', (d) => { write(d, 'AGENTS.md', 'mine\n'); chmodSync(join(d, 'AGENTS.md'), 0o222); }],
+  ]) {
+    test(`22. an AGENTS.md that ${what} is reported before the question`, async (t) => {
+      const dir = makeRepo(t);
+      create(dir);
+      const { status, asked, output } = await initAnswering(dir, 'y');
+      assert.ok(output.includes('problem: AGENTS.md'), `not named in: ${output}`);
+      assert.equal(asked, false);
+      assert.deepEqual(readdirSync(dir).sort(), ['.git', 'AGENTS.md']);
+      assert.equal(status, NOT_SET_UP);
+    });
+  }
+
+  test('23. the plan says that the rules go at the end of the AGENTS.md that is there', (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'AGENTS.md', 'Our rule.\n');
+    const { output } = devloop(dir, 'init');
+    assert.match(output, /^ {2}AGENTS\.md {2,}.*at the end/m);
+  });
+});
+
+// --- Installed already ------------------------------------------------------------------
+
+/** The paths that are named as missing. */
+const missingIn = (output) => [...output.matchAll(/^missing: (\S+)/gm)].map(([, path]) => path).sort();
+
+describe('where devloop is installed already, nothing changes', { concurrency: true }, () => {
+  for (const [what, prepare] of [
+    ['a project that was new', () => {}],
+    ['a project with text in both files', (d) => { write(d, 'AGENTS.md', 'Our rule.\n'); write(d, 'CLAUDE.md', 'Our notes.\n'); }],
+    ['a project whose CLAUDE.md is a link', (d) => { write(d, 'AGENTS.md', 'Our rule.\n'); link(d, 'CLAUDE.md', 'AGENTS.md'); }],
+  ]) {
+    test(`24. a second run in ${what} gives the version`, (t) => {
+      const dir = makeRepo(t);
+      prepare(dir);
+      devloop(dir, 'init', '--yes');
+      const before = contents(dir);
+      const { status, output } = devloop(dir, 'init', '--yes');
+      assert.equal(status, SET_UP, output);
+      assert.ok(output.includes('0.1.0'), `no version in: ${output}`);
+      assert.deepEqual(missingIn(output), []);
+      assert.deepEqual(contents(dir), before);
+    });
+  }
+
+  for (const [what, remove, expected] of [
+    ['a link and the guard', (d) => {
+      unlinkSync(join(d, '.claude/skills/devloop-discuss'));
+      rmSync(join(d, '.agents/devloop/guard.mjs'));
+    }, ['.agents/devloop/guard.mjs', '.claude/skills/devloop-discuss']],
+    ['the rules in AGENTS.md', (d) => write(d, 'AGENTS.md', 'Our rule.\n'), ['AGENTS.md']],
+  ]) {
+    test(`25. ${what} that went missing: named, not created again`, (t) => {
+      const dir = makeRepo(t);
+      devloop(dir, 'init', '--yes');
+      remove(dir);
+      const before = contents(dir);
+      const { status, output } = devloop(dir, 'init', '--yes');
+      assert.deepEqual(missingIn(output), expected, output);
+      assert.deepEqual(contents(dir), before);
+      assert.equal(status, NOT_SET_UP);
+    });
+  }
+
+  test('26. another version is installed: both are given, and its parts are not compared', (t) => {
+    const dir = makeRepo(t);
+    devloop(dir, 'init', '--yes');
+    write(dir, '.agents/devloop/version', '0.0.9\n');
+    rmSync(join(dir, '.agents/skills/devloop-discuss'), { recursive: true });
+    const before = contents(dir);
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.ok(output.includes('0.0.9'), `no 0.0.9 in: ${output}`);
+    assert.ok(output.includes('0.1.0'), `no 0.1.0 in: ${output}`);
+    assert.deepEqual(missingIn(output), []);
+    assert.deepEqual(contents(dir), before);
+    assert.equal(status, SET_UP);
+  });
+
+  test('27. the rules without a version, as an interrupted run leaves them, are not added twice', (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'AGENTS.md', `Our rule.\n\n${RULES}`);
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.ok(output.includes('problem: AGENTS.md'), `not named in: ${output}`);
+    assert.deepEqual(contents(dir), { 'AGENTS.md': `Our rule.\n\n${RULES}` });
+    assert.equal(status, NOT_SET_UP);
+  });
+});
+
+describe("a failure leaves the user's own text as it was", { concurrency: true }, () => {
+  for (const [what, change, expected] of [
+    ['is changed', (d) => write(d, 'AGENTS.md', 'Our rule.\nA new one.\n'), { 'AGENTS.md': 'Our rule.\nA new one.\n' }],
+    ['is removed', (d) => rmSync(join(d, 'AGENTS.md')), {}],
+  ]) {
+    test(`28. an AGENTS.md that ${what} while the question waits stays so`, async (t) => {
+      const dir = makeRepo(t);
+      write(dir, 'AGENTS.md', 'Our rule.\n');
+      const { status, asked, output, after } = await initAnswering(dir, 'y', () => change(dir));
+      assert.ok(asked, `the user was not asked\n${output}`);
+      assert.match(after, /^failed: .*AGENTS\.md/m);
+      assert.deepEqual(contents(dir), expected);
+      assert.equal(status, NOT_SET_UP);
+    });
+  }
+
+  test('29. a failure after the rules were added to AGENTS.md takes them out again', async (t) => {
+    const dir = makeRepo(t);
+    write(dir, 'AGENTS.md', 'Our rule.');
+    write(dir, 'CLAUDE.md', 'Our notes.\n');
+    // CLAUDE.md comes after AGENTS.md.
+    const { status, asked, output, after } = await initAnswering(dir, 'y', () => chmodSync(join(dir, 'CLAUDE.md'), 0o444));
+    assert.ok(asked, `the user was not asked\n${output}`);
+    assert.match(after, /^failed: .*CLAUDE\.md/m);
+    assert.deepEqual(contents(dir), { 'AGENTS.md': 'Our rule.', 'CLAUDE.md': 'Our notes.\n' });
+    assert.equal(status, NOT_SET_UP);
+  });
+});
+
+// --- Files that git ignores -------------------------------------------------------------
+
+/** What the plan names as ignored: the path, and the line that hides it. */
+const ignoredIn = (output) => [...output.matchAll(/^ {2}(\S+) +ignored by (\S+)/gm)].map(([, path, line]) => [path, line]);
+
+describe('files that git ignores are named', { concurrency: true }, () => {
+  for (const [pattern, expected] of [
+    ['.claude/', [['.claude/skills/devloop-*', '.gitignore:1']]],
+    ['.agents/', [
+      ['.agents/skills/devloop-*/', '.gitignore:1'],
+      ['.agents/devloop/', '.gitignore:1'],
+      ['.agents/process.md', '.gitignore:1'],
+    ]],
+  ]) {
+    test(`30. a project that ignores ${pattern} is told so in the plan, and is set up`, (t) => {
+      const dir = makeRepo(t);
+      write(dir, '.gitignore', `${pattern}\n`);
+      assert.deepEqual(ignoredIn(devloop(dir, 'init').output), expected);
+      const { status } = devloop(dir, 'init', '--yes');
+      assert.ok(existsSync(join(dir, '.claude/skills/devloop-discuss/SKILL.md')), 'it is not set up');
+      assert.equal(status, SET_UP);
+    });
+  }
+
+  test('31. the command it gives commits the ignored links, and a clone has all skills', (t) => {
+    const dir = makeRepo(t);
+    write(dir, '.gitignore', '.claude/\n');
+    const { output } = devloop(dir, 'init', '--yes');
+    const command = /git add -f [^`\n]+/.exec(output)?.[0];
+    assert.ok(command, `no command in: ${output}`);
+    const added = spawnSync('sh', ['-c', command], { cwd: dir, env: ENV, encoding: 'utf8' });
+    assert.equal(added.status, 0, `${command}\n${added.stderr}`);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'chore: install devloop');
+    const clone = join(makeFolder(t), 'clone');
+    git(dir, 'clone', '-q', dir, clone);
+    const opened = SKILLS.filter((name) => existsSync(join(clone, '.claude/skills', name, 'SKILL.md')));
+    assert.deepEqual(opened, SKILLS);
+  });
+
+  test('32. a project that ignores only its local settings is not warned', (t) => {
+    const dir = makeRepo(t);
+    write(dir, '.gitignore', '.claude/settings.local.json\n');
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.doesNotMatch(output, /ignore/);
+    assert.equal(status, SET_UP);
+  });
+
+  test('33. without the git command it is set up, and says that this was not checked', (t) => {
+    const dir = makeRepo(t);
+    const { status, output } = devloopWith({ ...ENV, PATH: makeFolder(t) }, dir, 'init', '--yes');
+    assert.match(output, /not checked/);
+    assert.ok(existsSync(join(dir, 'AGENTS.md')), `no AGENTS.md; it printed: ${output}`);
+    assert.equal(status, SET_UP);
+  });
+
+  test('33. outside a repository it is set up, and says that this was not checked', (t) => {
+    const dir = makeFolder(t);
+    const { status, output } = devloop(dir, 'init', '--yes');
+    assert.match(output, /not checked/);
+    assert.ok(existsSync(join(dir, 'AGENTS.md')), `no AGENTS.md; it printed: ${output}`);
+    assert.equal(status, SET_UP);
   });
 });
 
