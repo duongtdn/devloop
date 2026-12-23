@@ -43,6 +43,7 @@ function makeRepo(t, { process: processText = processFile(TESTS_DEFAULT) } = {})
     return r.stdout.trim();
   };
   const repo = {
+    dir,
     git,
     write(path, text) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -54,8 +55,9 @@ function makeRepo(t, { process: processText = processFile(TESTS_DEFAULT) } = {})
       git('commit', '-q', '-m', subject, ...(trailers.length ? ['-m', trailers.join('\n')] : []));
       return git('rev-parse', '--short', 'HEAD');
     },
-    guard(base = 'main') {
-      const r = spawnSync(process.execPath, [GUARD, '--base', base], { cwd: dir, env, encoding: 'utf8' });
+    /** Runs the guard, in `folder` of the repository. */
+    guard(base = 'main', folder = '.') {
+      const r = spawnSync(process.execPath, [GUARD, '--base', base], { cwd: join(dir, folder), env, encoding: 'utf8' });
       return { status: r.status, output: r.stdout + r.stderr };
     },
   };
@@ -220,6 +222,21 @@ describe('an undeclared change to a test after the test commit is blocked', { co
     assert.ok(output.includes(blockedLine(merge, 'src/play.test.js')), output);
   });
 
+  test('a merge that puts a test back to the old version main still has', (t) => {
+    const repo = makeRepo(t);
+    commitRed(repo);
+    repo.git('switch', '-q', 'main');
+    repo.write('src/other.js', 'from main\n');
+    repo.commit('feat: other');
+    repo.git('switch', '-q', 'work');
+    repo.git('merge', '-q', '--no-commit', '--no-ff', 'main');
+    repo.git('checkout', '-q', 'main', '--', 'src/pause.test.js');
+    const merge = repo.commit('merge main');
+    const { status, output } = repo.guard();
+    assert.equal(status, BLOCKED);
+    assert.ok(output.includes(blockedLine(merge, 'src/pause.test.js')), output);
+  });
+
   test('a test whose name has a space and Vietnamese letters, named as it is', (t) => {
     const repo = makeRepo(t);
     commitRed(repo);
@@ -259,6 +276,15 @@ describe('what cannot be checked never passes', { concurrency: true }, () => {
     });
   }
 
+  test('a clone without the whole history, as CI makes by default', (t) => {
+    const repo = makeRepo(t);
+    commitRed(repo);
+    repo.write('src/pause.test.js', 'loosened\n');
+    repo.commit('feat: pause');
+    repo.git('clone', '-q', '--depth', '1', '--no-single-branch', `file://${repo.dir}`, 'shallow');
+    assert.equal(repo.guard('origin/main', 'shallow').status, CANNOT_CHECK);
+  });
+
   test('a base that does not exist', (t) => {
     const repo = makeRepo(t);
     commitRed(repo);
@@ -272,7 +298,7 @@ describe('patterns', () => {
     ['**/*.test.*', 'x/y/a.test.ts', true],
     ['**/*.test.*', 'atest.ts', false],
     ['e2e/**', 'e2e/x/y.ts', true],
-    ['e2e/**', 'src/e2e.ts', false],
+    ['e2e/**', 'src/e2e/x.ts', false],
     ['test/*.js', 'test/a.js', true],
     ['test/*.js', 'test/x/a.js', false],
   ];
