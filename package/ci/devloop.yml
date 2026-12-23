@@ -1,0 +1,23 @@
+# The devloop guard: blocks a pull request that changes a reviewed test without saying so.
+# Make "devloop guard" a required check on GitHub, or it only warns.
+name: devloop
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: devloop guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the guard reads the whole branch
+          # The branch as it is, not joined with the base: nobody could add a trailer to
+          # that temporary merge.
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: node .agents/devloop/guard.mjs --base "origin/$BASE"
+        env:
+          BASE: ${{ github.base_ref }}
