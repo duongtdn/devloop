@@ -1,22 +1,22 @@
-// `devloop init`: sets up devloop in a project that has none of its files.
+// `devloop init`: sets up devloop in a project. This file tells the story: it checks, asks and reports.
 // Why it works this way: docs/cli.md.
-import { accessSync, constants, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { lookAt, parentsOf, writeAll } from './write.mjs';
-
-const REPO = fileURLToPath(new URL('..', import.meta.url));
-const source = (path) => readFileSync(join(REPO, path));
-const { version, engines } = JSON.parse(source('package.json'));
-const OLDEST_NODE = Number(/\d+/.exec(engines.node)[0]);
+import { findIgnored } from './ignored.mjs';
+import { OLDEST_NODE, findMissing, installedVersion, planParts, version } from './plan.mjs';
+import { allows, lookAt, parentsOf, writeAll } from './write.mjs';
 
 const SET_UP = 0;
 const NOT_SET_UP = 1;
 
-const CLAUDE_FILE = '<!-- devloop:start -->\n@AGENTS.md\n<!-- devloop:end -->\n';
 const NO_REPOSITORY = `
 Note: this is not a git repository yet. If your repositories are in folders inside this one,
 stop and run init in each of them.`;
+const IGNORED_UNKNOWN = `
+Note: whether git ignores some of these files was not checked, because git could not tell.`;
+const MISSING_ADVICE = `
+Nothing was changed. Get them back from git. If git does not have them because it ignores them,
+commit them with "git add -f" where they still exist.`;
 
 /**
  * Sets up devloop in the project that holds `cwd`.
@@ -30,27 +30,33 @@ stop and run init in each of them.`;
  */
 export async function init({ cwd, yes = false, ask = null, print }) {
   const { root, isRepository } = findProject(cwd);
-  const parts = planParts();
+  const installed = installedVersion(root);
+  if (installed) return reportInstalled(root, installed, print);
+
+  const parts = planParts(root);
   const items = parts.flatMap((part) => part.items);
 
-  const problems = findProblems(root, items);
+  const problems = findProblems(root, parts);
   if (problems.length > 0) {
     print(`\ndevloop ${version} cannot be set up in ${root}\n`);
     for (const problem of problems) print(`problem: ${problem}`);
-    print('\nNothing was created.');
+    print('\nNothing was changed. Solve this and run init again. If an earlier run was cut off, remove what it left.');
     return NOT_SET_UP;
   }
 
   print(describePlan(root, parts));
   if (!isRepository) print(NO_REPOSITORY);
+  const ignored = findIgnored(root, parts);
+  if (!ignored) print(IGNORED_UNKNOWN);
+  else if (ignored.length > 0) print(describeIgnored(ignored));
   if (!yes) {
     if (!ask) {
-      print('\nNothing was created: there is no terminal to ask at. To create these files, run again with --yes.');
+      print('\nNothing was changed: there is no terminal to ask at. To go on, run again with --yes.');
       return NOT_SET_UP;
     }
-    const answer = await ask('\nNothing is committed. Create these files? [y/N] ');
+    const answer = await ask('\nNothing is committed. Create or change these files? [y/N] ');
     if (!isYes(answer)) {
-      print('Nothing was created.');
+      print('Nothing was changed.');
       return NOT_SET_UP;
     }
   }
@@ -60,12 +66,30 @@ export async function init({ cwd, yes = false, ask = null, print }) {
     print(describeFailure(failure));
     return NOT_SET_UP;
   }
-  print(whatIsLeft(isRepository));
+  print(whatIsLeft(isRepository, ignored ?? []));
   return SET_UP;
 }
 
 /** Only a clear yes: Enter and the end of the input (null) are not one. */
 const isYes = (answer) => /^\s*(y|yes)\s*$/i.test(answer ?? '');
+
+/** Devloop is installed already: says so, and names what is missing. It changes nothing. */
+function reportInstalled(root, installed, print) {
+  if (installed !== version) {
+    // Another version may have other parts, so nothing is compared.
+    print(`\ndevloop ${installed} is installed in ${root}\nThis is devloop ${version}. init does not update; nothing was changed.`);
+    return SET_UP;
+  }
+  const missing = findMissing(root);
+  if (missing.length === 0) {
+    print(`\ndevloop ${version} is installed already in ${root}\nNothing was changed.`);
+    return SET_UP;
+  }
+  print(`\ndevloop ${version} is installed in ${root}, but not all of it is there\n`);
+  for (const path of missing) print(`missing: ${path}`);
+  print(MISSING_ADVICE);
+  return NOT_SET_UP;
+}
 
 // --- The project ------------------------------------------------------------------------
 
@@ -80,85 +104,32 @@ function findProject(cwd) {
 
 // --- The plan ---------------------------------------------------------------------------
 
-const file = (path, content) => ({ type: 'file', path, content });
-const link = (path, to) => ({ type: 'link', path, to });
-
-/** A folder of the package and all that is in it, to be created at `path`. */
-function folder(path, from) {
-  const inside = readdirSync(join(REPO, from), { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? folder(`${path}/${entry.name}`, `${from}/${entry.name}`)
-      : file(`${path}/${entry.name}`, source(`${from}/${entry.name}`)),
-  );
-  return [{ type: 'folder', path }, ...inside];
-}
-
-/**
- * What devloop puts in a project. Each part is one line of the plan that the user sees, with
- * the items it creates: whatever is added here is announced, checked, written and cleaned up.
- */
-function planParts() {
-  const skills = readdirSync(join(REPO, 'package/skills'));
-  return [
-    {
-      shown: 'AGENTS.md',
-      what: 'the rules, in a marked block',
-      items: [file('AGENTS.md', source('package/agents-block.md'))],
-    },
-    {
-      shown: 'CLAUDE.md',
-      what: 'one line, so that Claude Code reads AGENTS.md',
-      items: [file('CLAUDE.md', CLAUDE_FILE)],
-    },
-    {
-      shown: '.agents/skills/devloop-*/',
-      what: `${skills.length} skills`,
-      items: skills.flatMap((name) => folder(`.agents/skills/${name}`, `package/skills/${name}`)),
-    },
-    {
-      shown: '.agents/devloop/',
-      what: 'the guard, and the version installed',
-      items: [
-        file('.agents/devloop/guard.mjs', source('package/guard/guard.mjs')),
-        file('.agents/devloop/version', `${version}\n`),
-      ],
-    },
-    {
-      shown: '.agents/process.md',
-      what: "this project's values; yours to edit",
-      items: [file('.agents/process.md', source('package/process.template.md'))],
-    },
-    {
-      shown: '.claude/skills/devloop-*',
-      what: `${skills.length} links to the skills, for Claude Code`,
-      items: skills.map((name) => link(`.claude/skills/${name}`, `../../.agents/skills/${name}`)),
-    },
-    {
-      shown: '.github/workflows/devloop.yml',
-      what: 'runs the guard on pull requests',
-      items: [file('.github/workflows/devloop.yml', source('package/ci/devloop.yml'))],
-    },
-  ];
-}
-
 function describePlan(root, parts) {
   const width = Math.max(...parts.map((part) => part.shown.length));
   const lines = parts.map((part) => `  ${part.shown.padEnd(width)}  ${part.what}`);
   return [`\ndevloop ${version} will be set up in ${root}\n`, ...lines].join('\n');
 }
 
+function describeIgnored(ignored) {
+  const width = Math.max(...ignored.map(({ shown }) => shown.length));
+  const lines = ignored.map(({ shown, where, pattern }) => `  ${shown.padEnd(width)}  ignored by ${where}  ${pattern}`);
+  return ['\nNote: git ignores some of these files, so others who clone the project will not get them:', ...lines].join('\n');
+}
+
 function describeFailure({ path, reason, remaining }) {
   const outcome = remaining.length === 0
-    ? ['All that init had created is removed again.']
-    : ['init created these and could not remove them. Remove them before you run it again:', ...remaining.map((left) => `  ${left}`)];
+    ? ['All that init had written is undone.']
+    : ['init wrote these and could not undo it. Look at them before you run it again:', ...remaining.map((left) => `  ${left}`)];
   return [`\nfailed: ${path}: ${reason}`, ...outcome].join('\n');
 }
 
-function whatIsLeft(isRepository) {
+function whatIsLeft(isRepository, ignored) {
+  const addIgnored = `git add -f ${ignored.map(({ shown }) => shown).join(' ')}`;
   const steps = [
     ...(isRepository ? [] : ['Run `git init`.']),
     'Fill "verify" and "issues" in .agents/process.md.',
     'Review the files and commit them.',
+    ...(ignored.length > 0 ? [`For others to get what git ignores, commit it too. At the root of the project: \`${addIgnored}\``] : []),
     'On GitHub, make "devloop guard" a required check.',
   ];
   return ['\nDone. What is left for you:', ...steps.map((step, i) => `  ${i + 1}. ${step}`)].join('\n');
@@ -166,23 +137,26 @@ function whatIsLeft(isRepository) {
 
 // --- Problems, before anything is written ------------------------------------------------
 
-/** All that would stop `items` from being created, each as a line for the user. It only reads. */
-function findProblems(root, items) {
+/** All that would stop `parts` from being written, each as a line for the user. It only reads. */
+function findProblems(root, parts) {
   // A set, because items in the same folder have the same problem.
   const problems = new Set();
   const node = process.versions.node;
   if (Number.parseInt(node, 10) < OLDEST_NODE) problems.add(`Node ${node}: devloop needs ${OLDEST_NODE} or newer`);
 
-  const created = new Set(items.map((item) => item.path));
+  for (const { problem } of parts) if (problem) problems.add(problem);
+
+  const created = parts.flatMap((part) => part.items).filter((item) => item.type !== 'addition');
+  const paths = new Set(created.map((item) => item.path));
   // What is inside a folder that init creates needs no look: the folder itself gets it.
-  for (const { path } of items.filter((item) => !created.has(dirname(item.path)))) {
+  for (const { path } of created.filter((item) => !paths.has(dirname(item.path)))) {
     const { folder: nearest, problem } = nearestFolder(root, path);
     if (problem) {
       problems.add(problem);
       continue;
     }
-    if (lookAt(root, path)) problems.add(`${path}: exists already`);
-    if (!allows(root, nearest, constants.W_OK)) problems.add(`${nearest}: this folder is not writable`);
+    if (lookAt(root, path)) problems.add(`${path}: exists already. Rename it or move it away.`);
+    if (!allows(root, nearest, constants.W_OK)) problems.add(`${nearest}: you cannot write in this folder. Change its permissions.`);
   }
   return [...problems];
 }
@@ -193,19 +167,10 @@ function nearestFolder(root, path) {
   for (const parent of ['.', ...parentsOf(path)]) {
     const found = lookAt(root, parent);
     if (!found) break;
-    if (found.isSymbolicLink()) return { problem: `${parent}: is a link, which could lead outside the project` };
-    if (!found.isDirectory()) return { problem: `${parent}: is not a folder` };
-    if (!allows(root, parent, constants.X_OK)) return { problem: `${parent}: this folder cannot be opened` };
+    if (found.isSymbolicLink()) return { problem: `${parent}: is a link, which could lead outside the project. Put a real folder there.` };
+    if (!found.isDirectory()) return { problem: `${parent}: is not a folder. Rename it or move it away.` };
+    if (!allows(root, parent, constants.X_OK)) return { problem: `${parent}: this folder cannot be opened. Change its permissions.` };
     folder = parent;
   }
   return { folder };
-}
-
-function allows(root, path, mode) {
-  try {
-    accessSync(join(root, path), mode);
-    return true;
-  } catch {
-    return false;
-  }
 }
