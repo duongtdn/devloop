@@ -359,10 +359,14 @@ describe('a failure while writing leaves the project as it was', { concurrency: 
   test('15. a folder that can no longer be written in', async (t) => {
     const dir = makeRepo(t);
     write(dir, '.github/ci.yml', 'mine\n');
+    // These stay writable, so a cleanup that goes too far can remove them.
+    write(dir, '.agents/skills/mine/SKILL.md', 'mine\n');
+    mkdirSync(join(dir, '.claude/skills'), { recursive: true });
+    const before = contents(dir);
     const { status, after } = await initAnswering(dir, 'y', () => chmodSync(join(dir, '.github'), 0o555));
     chmodSync(join(dir, '.github'), 0o755); // so that the test can remove it
     assert.match(after, /^failed: .*\.github\/workflows/m);
-    assert.deepEqual(contents(dir), { '.github': 'folder', '.github/ci.yml': 'mine\n' });
+    assert.deepEqual(contents(dir), before);
     assert.equal(status, NOT_SET_UP);
   });
 
