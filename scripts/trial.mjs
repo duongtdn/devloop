@@ -1,1 +1,1 @@
-export const answer = 0;
+export const answer = 42;
