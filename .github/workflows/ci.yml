@@ -1,0 +1,27 @@
+# The tests of this repository. The guard has a workflow of its own, devloop.yml, which devloop
+# installs in every project.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # "main" requires these checks by name: a change here needs a change in the settings on GitHub.
+    name: tests on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # so that both versions report
+      matrix:
+        node: [22, 24] # 22 is the oldest that devloop supports
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test # the same as "verify" in .agents/process.md
