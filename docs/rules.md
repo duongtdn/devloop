@@ -49,8 +49,10 @@ does harm in a session where no skill was loaded. Everything else is in the skil
 - **Rejected:** a warning instead of a block: warnings pile up until nobody reads them. And a guard
   inside one agent tool: it would hold only for the people who use that tool.
 - **How sure:** the guard is tried: 37 tests, and each was seen to fail when the behavior it names
-  was broken on purpose. It has not yet run on GitHub. It shows that a test changed; it cannot
-  tell whether the reason was good.
+  was broken on purpose. On GitHub it was tried on
+  [one pull request made for that](https://github.com/duongtdn/devloop/pull/14): it let a declared
+  change through and blocked an undeclared one, while the tests themselves were green. It shows that
+  a test changed; it cannot tell whether the reason was good.
 
 ## 6. An accepted ADR binds
 
