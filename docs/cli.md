@@ -92,6 +92,16 @@ from it, so a new file is added in one place.
 - **How sure:** tried. The first test of this let a cleanup through that deleted the user's own
   files; breaking the code on purpose showed it, and the test was corrected.
 
+## This repository installs devloop in itself
+
+- **Why:** we then meet what a user meets. The installed files are real copies, made by `init`. After a
+  change in `package/`, `npm run sync` ([sync.mjs](../scripts/sync.mjs)) makes them again, and a test
+  fails when that is forgotten. Neither has a list of its own: both ask `init` what it creates.
+- **Rejected:** links to `package/`, which no user has; keeping the released version, so that agents
+  here would follow old rules after we changed them.
+- **The cost:** a change to a skill shows twice in a pull request.
+- **How sure:** judgment. When `init` can update, that replaces `sync`.
+
 ## `CLAUDE.md` holds the line `@AGENTS.md`
 
 - **Why:** by [its documentation](https://code.claude.com/docs/en/memory), Claude Code reads

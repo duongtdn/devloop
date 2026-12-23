@@ -11,6 +11,10 @@
   "bin": {
     "devloop": "cli/devloop.mjs"
   },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "sync": "node scripts/sync.mjs"
+  },
   "engines": {
     "node": ">=22"
   }
