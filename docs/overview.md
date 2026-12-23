@@ -66,8 +66,8 @@ block, and nearly nothing else is: each line there makes the others easier to mi
 
 ## How to read the other pages
 
-One page for [the rules](rules.md), then one per skill. Each entry gives the rule, why, what it
-rests on, what was rejected, and how sure we are:
+One page for [the rules](rules.md), one for [the installer](cli.md), then one per skill. Each entry
+gives the rule, why, what it rests on, what was rejected, and how sure we are:
 
 - **tried:** we ran it, and the page says how much;
 - **sourced:** someone else's published work, which we have read;
