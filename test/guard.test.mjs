@@ -237,6 +237,21 @@ describe('an undeclared change to a test after the test commit is blocked', { co
     assert.ok(output.includes(blockedLine(merge, 'src/pause.test.js')), output);
   });
 
+  test('a merge that leaves out a change main made to a test', (t) => {
+    const repo = makeRepo(t);
+    commitRed(repo);
+    repo.git('switch', '-q', 'main');
+    repo.write('src/play.test.js', 'changed on main\n');
+    repo.commit('test: play');
+    repo.git('switch', '-q', 'work');
+    repo.git('merge', '-q', '--no-commit', '--no-ff', 'main');
+    repo.write('src/play.test.js', 'v0\n');
+    const merge = repo.commit('merge main');
+    const { status, output } = repo.guard();
+    assert.equal(status, BLOCKED);
+    assert.ok(output.includes(blockedLine(merge, 'src/play.test.js')), output);
+  });
+
   test('a test whose name has a space and Vietnamese letters, named as it is', (t) => {
     const repo = makeRepo(t);
     commitRed(repo);
