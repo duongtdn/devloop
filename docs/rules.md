@@ -48,7 +48,7 @@ does harm in a session where no skill was loaded. Everything else is in the skil
   the review.
 - **Rejected:** a warning instead of a block: warnings pile up until nobody reads them. And a guard
   inside one agent tool: it would hold only for the people who use that tool.
-- **How sure:** the guard is tried: 35 tests, and each was seen to fail when the behavior it names
+- **How sure:** the guard is tried: 37 tests, and each was seen to fail when the behavior it names
   was broken on purpose. It has not yet run on GitHub. It shows that a test changed; it cannot
   tell whether the reason was good.
 
