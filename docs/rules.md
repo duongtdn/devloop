@@ -77,4 +77,8 @@ does harm in a session where no skill was loaded. Everything else is in the skil
   gives them a second chance, and shows a person what exists.
 - **What it rests on:** we tried two skills in Claude Code and Codex, one or two runs each. Both
   found the skills in the folder each one reads, and went from one skill to another by its name.
-- **How sure:** tried, but little. The eight skills of the package have not been tried yet.
+  Later, 22 requests that name no skill were tried in Claude Code, 88 sessions in all: the right one of
+  the eight skills started each time, and none where none should. In one session for each skill, none passed a stop. See
+  [the results](../trials/results.md), which also say what they do not show.
+- **How sure:** tried in Claude Code, on one small project. The eight skills have not been tried in any
+  other tool, nor without the table, so what the table itself adds is not known.

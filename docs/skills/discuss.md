@@ -43,4 +43,6 @@ The skill: [SKILL.md](../../package/skills/devloop-discuss/SKILL.md).
 - **Rejected:** no note at all unless asked for: a session that breaks off would lose the decisions. The
   same rule for a milestone: it is not on GitHub until the user has agreed to it, so there is no other
   place to write yet.
-- **How sure:** tried, but little, and only here.
+  With the skill as it is now, one session wrote its note only after the user agreed, and one that
+  planned an issue made no note and wrote to the issue; see [the results](../../trials/results.md).
+- **How sure:** tried, but little.
