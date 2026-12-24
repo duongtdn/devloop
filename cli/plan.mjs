@@ -14,19 +14,20 @@ const VERSION_FILE = '.agents/devloop/version';
 
 // --- Files that devloop shares with the project ------------------------------------------
 
-const MARK = '<!-- devloop:start';
+export const MARK = '<!-- devloop:start';
+export const END_MARK = '<!-- devloop:end -->';
 
 /** Devloop's part of the two files that a project may have already, and how to tell it is there. */
-const RULES = {
+export const RULES = {
   path: 'AGENTS.md',
   content: source('package/agents-block.md'),
   what: 'the rules, in a marked block',
   whatAdded: 'the rules, added at the end; your text stays as it is',
   isIn: (root) => readShared(root, 'AGENTS.md').includes(MARK),
 };
-const CLAUDE_IMPORT = {
+export const CLAUDE_IMPORT = {
   path: 'CLAUDE.md',
-  content: Buffer.from(`${MARK} -->\n@AGENTS.md\n<!-- devloop:end -->\n`),
+  content: Buffer.from(`${MARK} -->\n@AGENTS.md\n${END_MARK}\n`),
   what: 'one line, so that Claude Code reads AGENTS.md',
   whatAdded: 'one line, added at the end, so that Claude Code reads AGENTS.md',
   // A link to AGENTS.md is that file: the line would make it import itself.
@@ -116,6 +117,7 @@ function ownParts() {
     {
       shown: '.agents/process.md',
       what: "this project's values; yours to edit",
+      isProjects: true,
       items: [file('.agents/process.md', source('package/process.template.md'))],
     },
     {
@@ -130,6 +132,9 @@ function ownParts() {
     },
   ];
 }
+
+/** What belongs to devloop alone, each folder before what is in it. */
+export const devloopItems = () => ownParts().filter((part) => !part.isProjects).flatMap((part) => part.items);
 
 // --- What is installed ------------------------------------------------------------------
 

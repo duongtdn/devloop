@@ -6,7 +6,7 @@ project. Start with [docs/overview.md](docs/overview.md).
 | Folder | Holds |
 |---|---|
 | `package/` | everything that is copied into a project |
-| `cli/` | the installer: `devloop init` |
+| `cli/` | the command: `devloop init` and `devloop update` |
 | `docs/` | why each part is as it is; a page mirrors the file it explains |
 | `scripts/` | what only this repository needs |
 | `test/` | tests of devloop's own code |

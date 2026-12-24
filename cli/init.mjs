@@ -1,10 +1,12 @@
 // `devloop init`: sets up devloop in a project. This file tells the story: it checks, asks and reports.
 // Why it works this way: docs/cli.md.
-import { constants, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { constants } from 'node:fs';
+import { dirname } from 'node:path';
+import { isAgreed } from './consent.mjs';
 import { findIgnored } from './ignored.mjs';
 import { OLDEST_NODE, findMissing, installedVersion, planParts, version } from './plan.mjs';
-import { allows, lookAt, parentsOf, writeAll } from './write.mjs';
+import { findProject, nearestFolder } from './project.mjs';
+import { allows, lookAt, writeAll } from './write.mjs';
 
 const SET_UP = 0;
 const NOT_SET_UP = 1;
@@ -49,17 +51,7 @@ export async function init({ cwd, yes = false, ask = null, print }) {
   const ignored = findIgnored(root, parts);
   if (!ignored) print(IGNORED_UNKNOWN);
   else if (ignored.length > 0) print(describeIgnored(ignored));
-  if (!yes) {
-    if (!ask) {
-      print('\nNothing was changed: there is no terminal to ask at. To go on, run again with --yes.');
-      return NOT_SET_UP;
-    }
-    const answer = await ask('\nNothing is committed. Create or change these files? [y/N] ');
-    if (!isYes(answer)) {
-      print('Nothing was changed.');
-      return NOT_SET_UP;
-    }
-  }
+  if (!(await isAgreed({ yes, ask, print }, 'Nothing is committed. Create or change these files?'))) return NOT_SET_UP;
 
   const failure = writeAll(root, items);
   if (failure) {
@@ -70,14 +62,11 @@ export async function init({ cwd, yes = false, ask = null, print }) {
   return SET_UP;
 }
 
-/** Only a clear yes: Enter and the end of the input (null) are not one. */
-const isYes = (answer) => /^\s*(y|yes)\s*$/i.test(answer ?? '');
-
 /** Devloop is installed already: says so, and names what is missing. It changes nothing. */
 function reportInstalled(root, installed, print) {
   if (installed !== version) {
     // Another version may have other parts, so nothing is compared.
-    print(`\ndevloop ${installed} is installed in ${root}\nThis is devloop ${version}. init does not update; nothing was changed.`);
+    print(`\ndevloop ${installed} is installed in ${root}\nThis is devloop ${version}. Nothing was changed: init does not update, "update" does.`);
     return SET_UP;
   }
   const missing = findMissing(root);
@@ -89,17 +78,6 @@ function reportInstalled(root, installed, print) {
   for (const path of missing) print(`missing: ${path}`);
   print(MISSING_ADVICE);
   return NOT_SET_UP;
-}
-
-// --- The project ------------------------------------------------------------------------
-
-/** The first folder from `cwd` upwards with a `.git`, or `cwd` when there is none. */
-function findProject(cwd) {
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    // A folder in a repository, a file in a worktree.
-    if (existsSync(join(dir, '.git'))) return { root: dir, isRepository: true };
-    if (dir === dirname(dir)) return { root: cwd, isRepository: false };
-  }
 }
 
 // --- The plan ---------------------------------------------------------------------------
@@ -159,18 +137,4 @@ function findProblems(root, parts) {
     if (!allows(root, nearest, constants.W_OK)) problems.add(`${nearest}: you cannot write in this folder. Change its permissions.`);
   }
   return [...problems];
-}
-
-/** The innermost folder above `path` that exists, or the problem that keeps us from it. */
-function nearestFolder(root, path) {
-  let folder = '.';
-  for (const parent of ['.', ...parentsOf(path)]) {
-    const found = lookAt(root, parent);
-    if (!found) break;
-    if (found.isSymbolicLink()) return { problem: `${parent}: is a link, which could lead outside the project. Put a real folder there.` };
-    if (!found.isDirectory()) return { problem: `${parent}: is not a folder. Rename it or move it away.` };
-    if (!allows(root, parent, constants.X_OK)) return { problem: `${parent}: this folder cannot be opened. Change its permissions.` };
-    folder = parent;
-  }
-  return { folder };
 }
