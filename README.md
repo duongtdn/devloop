@@ -20,7 +20,7 @@ npx @duongtdn/devloop@latest update
 
 It shows both versions and every file that will change, and asks. Your own files and text stay as they are.
 
-**0.1 is an early version:**
+**This is an early version:**
 
 - The skills were tried in Claude Code only, on a small project. See [what was tried](https://github.com/duongtdn/devloop/blob/main/trials/results.md).
 - Windows is not supported.
