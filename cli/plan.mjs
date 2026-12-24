@@ -17,7 +17,7 @@ const VERSION_FILE = '.agents/devloop/version';
 const MARK = '<!-- devloop:start';
 
 /** Devloop's part of the two files that a project may have already, and how to tell it is there. */
-const RULES = {
+export const RULES = {
   path: 'AGENTS.md',
   content: source('package/agents-block.md'),
   what: 'the rules, in a marked block',
@@ -116,6 +116,7 @@ function ownParts() {
     {
       shown: '.agents/process.md',
       what: "this project's values; yours to edit",
+      isProjects: true,
       items: [file('.agents/process.md', source('package/process.template.md'))],
     },
     {
@@ -130,6 +131,9 @@ function ownParts() {
     },
   ];
 }
+
+/** What belongs to devloop alone, each folder before what is in it. */
+export const devloopItems = () => ownParts().filter((part) => !part.isProjects).flatMap((part) => part.items);
 
 // --- What is installed ------------------------------------------------------------------
 
